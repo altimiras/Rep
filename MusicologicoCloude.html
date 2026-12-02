@@ -15,12 +15,13 @@ button.o{background:#3a3550;color:var(--t)}
 #diag{font:11px monospace;white-space:pre-wrap;color:#8fd19e;max-height:160px;overflow:auto}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:8px 16px;border-radius:20px;display:none}
 </style></head><body>
-<h1>🎼 Compositor Musicológico</h1><div class="s">Analiza una canción de referencia → crea prompt para Suno y letra original en español. Funciona sin conexión.</div>
+<h1>🎼 Compositor Musicológico</h1><div class="s">Analiza una canción de referencia → crea prompt para Suno y letra original en español. Busca en la web si hay conexión; sin ella usa un catálogo integrado.</div>
 
 <section><h2>1 · Canción de referencia</h2>
 <label>Título</label><input id="ti" list="dl" placeholder="Ej.: Let It Be" autocomplete="off">
 <label>Intérprete</label><input id="ar" placeholder="Ej.: The Beatles" autocomplete="off">
 <datalist id="dl"></datalist>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="web" checked style="width:auto"> Buscar en la web (Wikipedia y MusicBrainz)</label>
 <button id="bAn">Analizar</button><div id="msg"></div></section>
 
 <section><h2>2 · Análisis armónico y lírico</h2>
@@ -45,7 +46,7 @@ button.o{background:#3a3550;color:var(--t)}
 <label id="lbl1">Prompt de estilo para Suno</label><textarea id="p1" readonly></textarea>
 <label>Versión corta (≤200 car.)</label><textarea id="p2" readonly style="min-height:60px"></textarea>
 <label>Letra (con etiquetas de sección para Suno)</label><textarea id="lt" style="min-height:300px"></textarea>
-<button data-c="p1">Copiar estilo</button><button data-c="p2" class="o">Copiar corto</button><button data-c="lt">Copiar letra</button><button id="bEx" class="o">Exportar .txt</button><button id="bGen2" class="o">Otra versión de letra</button>
+<button data-c="p1">Copiar estilo</button><button data-c="p2" class="o">Copiar corto</button><button data-c="lt">Copiar letra</button><button id="bEx" class="o">Exportar .txt</button><button id="bGen2" class="o">Otra versión de letra</button><button id="bIA" class="o">✨ Mejorar con IA en línea</button>
 <div class="s" style="margin-top:8px">El prompt va en inglés porque Suno lo interpreta mejor; la letra sale en español. Sin nombres de artistas.</div></section>
 
 <details><summary class="s">Diagnóstico</summary><div id="diag"></div></details>
@@ -100,13 +101,72 @@ function play(){boot();const P=cur();if(!P.ch.length){log('Sin acordes');return}
   t0+=P.ch.length*dur;const w=(t0-AC.currentTime)*1000;if(++n<2)tm.push(setTimeout(pass,w-300));else tm.push(setTimeout(stop,w+300))})()}
 function one(i){boot();const c=cur().ch[i];if(c){hit(c,AC.currentTime+.05,1.6,.35)}}
 function nm(r,f){return(f?FL:SH)[r]}
-function analizar(){const q=norm($('ti').value),a=norm($('ar').value);if(q.length<3){$('msg').textContent='Escribe al menos 3 letras del título.';return}
- let c=CAT.filter(x=>norm(x[0]).includes(q)||q.includes(norm(x[0])));if(c.length>1&&a){const f=c.filter(x=>norm(x[1]).includes(a)||a.includes(norm(x[1])));if(f.length)c=f}
- if(!c.length){$('msg').textContent='No está en el catálogo integrado ('+CAT.length+' canciones). Ingresa a mano tónica, modo, BPM, compás y progresión de lo que conozcas de la canción.';$('ly').innerHTML='<b>Letra:</b> sin análisis automático para esta canción; describe su tema en el campo de temática si quieres inspirarte en ella.';log('Sin coincidencia: '+q);return}
- const x=c[0];$('ti').value=x[0];$('ar').value=x[1];$('tn').value=x[2];$('mo').value=x[3];$('bpm').value=x[4];$('ts').value=x[5];$('bc').value=x[6];$('pr').value=x[7];$('tono').value=x[8];
- sel=new Set(x[9]);drawSt();const l=x[10].split('|');
- $('ly').innerHTML=`<b>Tema:</b> ${l[0]}<br><b>Imágenes:</b> ${l[1]}<br><b>Forma:</b> ${l[2]}`;
- $('msg').textContent='Análisis cargado: '+x[0]+' — '+x[1]+'. Los campos son editables; el tono y los estilos de abajo se preseleccionaron.';render();log('Catálogo: '+x[0])}
+const NOTE={C:0,D:2,E:4,F:5,G:7,A:9,B:11},RM=['I','bII','II','bIII','III','IV','bV','V','bVI','VI','bVII','VII'];
+const nt=s=>{let n=NOTE[s[0].toUpperCase()];const a=s.slice(1);if(/[#♯]/.test(a))n++;if(/[b♭]/.test(a))n--;return(n+12)%12};
+function toRoman(ch,tn){const m=ch.match(/^([A-G][#♯b♭]?)(maj7|m7|min7|min|m|dim|°|sus4|7)?(?:\/[A-G][#♯b♭]?)?$/);if(!m)return null;
+ const s=m[2]||'',mn=/^(m7|min7|min|m|dim|°)$/.test(s);let r=RM[(nt(m[1])-tn+12)%12];if(mn)r=r.replace(/[IV]+/,x=>x.toLowerCase());
+ return r+({maj7:'maj7',m7:'7',min7:'7',dim:'dim','°':'dim',sus4:'sus4','7':'7'}[s]||'')}
+const KEYRE=/(?:key of|key:|in)\s+([A-G])(♯|♭|#|b|[- ]?sharp|[- ]?flat)?[\s\u00a0-](major|minor)\b/;
+const CP='[A-G][#♯b♭]?(?:maj7|m7|min7|min|m|dim|sus4|7)?(?:/[A-G][#♯b♭]?)?';
+const SEQRE=new RegExp('\\b'+CP+'(?:\\s*[–—-]\\s*'+CP+'){2,}(?![A-Za-z0-9#♯♭])','g');
+const WK=[[/soft rock/i,1],[/folk/i,2],[/tango/i,3],[/bolero/i,4],[/waltz|vals/i,5],[/cumbia/i,6],[/bossa/i,7],[/reggae(?!ton)/i,8],[/\bsoul\b|r&b/i,9],[/blues/i,10],[/alternative|grunge/i,11],[/reggaet/i,12],[/latin pop|latin ballad|balada/i,13],[/nueva canci|nueva trova/i,14],[/andean|andino/i,15],[/ballad|\bpop\b|piano/i,0]];
+const TK=[/nostalg|childhood|remember|memor|homesick|youth/gi,/love|romanc|desire|seduc|passion|courtship|devotion|amor/gi,/sad|loss|heartbreak|regret|grief|lonel|death|despair|melanchol|breakup|bitter|tristeza|desamor/gi,/hope|peace|comfort|optimis|uplift|encourag|reassur|consol|esperanza|paz/gi,/protest|anger|rebel|violence|\bwar\b|politic|apath|alienat|defian|resist|guerra|violencia/gi];
+const ctrl=ms=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal};
+const fj=async u=>{const r=await fetch(u,{signal:ctrl(12000)});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
+const wt=async(l,t)=>{const j=await fj(`https://${l}.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&titles=${encodeURIComponent(t)}&format=json&origin=*`);return(Object.values(j.query.pages)[0].extract)||''};
+const cut=(x,n)=>x.length<=n?x:(x.slice(0,n).replace(/[^.!?]*$/,'')||x.slice(0,n));
+function secs(t){const o={},p=t.split(/\n=+\s*(.+?)\s*=+\n/);o._intro=p[0];for(let i=1;i<p.length;i+=2)o[p[i]]=(p[i+1]||'').trim();return o}
+function parseTxt(t){const o={};let m=t.match(KEYRE);
+ if(m){const ac=m[2]||'';o.tn=nt(m[1]+(/#|♯|sharp/.test(ac)?'#':/b|♭|flat/.test(ac)?'b':''));o.mi=m[3]==='minor'?'m':'M'}
+ m=t.match(/(\d{2,3})\s*(?:beats per minute|beats-per-minute|bpm|BPM|pulsaciones por minuto|pulsos por minuto)/)||t.match(/(?:tempo of|tempo de)\s+(?:about |approximately |around |aproximadamente )?(\d{2,3})/i);
+ if(m&&+m[1]>=40&&+m[1]<=220)o.bpm=+m[1];
+ if(/common time/i.test(t))o.ts='4/4';else{m=t.match(/(?:time signature of|compás de|in)\s+(\d{1,2}\/\d{1,2})/);if(m)o.ts=m[1]}
+ const q=[...t.matchAll(SEQRE)].map(x=>x[0].split(/\s*[–—-]\s*/).map(s=>s.trim())).filter(a=>a.length<=8);if(q.length)o.seq=q[0];return o}
+async function webSearch(title,ar){const W={pages:[],f:{},by:{}},tn=norm(title),an=norm(ar);
+ for(const lang of['en','es']){try{
+  const r=(await fj(`https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(title+' '+ar+' song')}&srlimit=6&format=json&origin=*`)).query.search;
+  let hit=null;for(const x of r.filter(x=>norm(x.title).includes(tn)).slice(0,2)){const txt=await wt(lang,x.title);
+   if(!an||norm(txt).includes(an)){hit={lang,t:x.title,txt,url:`https://${lang}.wikipedia.org/wiki/`+encodeURIComponent(x.title.replace(/ /g,'_'))};break}}
+  if(hit)W.pages.push(hit);log('Wikipedia '+lang+': '+(hit?hit.t+' ('+hit.txt.length+' car.)':'sin resultado'))}catch(e){log('Wikipedia '+lang+': '+e.message)}}
+ W.pages.forEach(p=>{const o=parseTxt(p.txt);if(o.tn!=null&&W.f.tn==null){W.f.tn=o.tn;W.f.mi=o.mi;W.by.tn=p}
+  ['bpm','ts','seq'].forEach(k=>{if(o[k]!=null&&W.f[k]==null){W.f[k]=o[k];W.by[k]=p}})});
+ for(const p of W.pages){const S=secs(p.txt),ks=Object.keys(S),k=ks.find(h=>/lyric|theme|letra|tem[aá]tica/i.test(h))||ks.find(h=>/composition|writing|background|content|composici|antecedentes|contenido/i.test(h)),x=k?S[k]:S._intro;
+  if(x&&x.length>60){W.lyr={h:k||'Introducción',t:cut(x,700),p};break}}
+ try{const j=await fj('https://musicbrainz.org/ws/2/recording/?query='+encodeURIComponent('recording:"'+title+'"'+(ar?' AND artist:"'+ar+'"':''))+'&fmt=json&limit=3'),r=(j.recordings||[])[0];
+  if(r)W.mb={t:r.title,a:(r['artist-credit']||[]).map(x=>x.name).join(', '),y:(r['first-release-date']||'').slice(0,4),tags:(r.tags||[]).map(x=>x.name)};log('MusicBrainz: '+(r?r.title:'sin resultado'))}catch(e){log('MusicBrainz: '+e.message)}
+ const gt=(W.mb?W.mb.tags.join(' '):'')+' '+(W.pages[0]?W.pages[0].txt.slice(0,1500):'');W.st=new Set();WK.forEach(([re,i])=>{if(W.st.size<3&&re.test(gt))W.st.add(i)});
+ if(W.lyr){const c=TK.map(re=>(W.lyr.t.match(re)||[]).length),mx=Math.max(...c);if(mx>0)W.tone=c.indexOf(mx)}
+ return W}
+function findCat(q,a){let c=CAT.filter(x=>norm(x[0]).includes(q)||q.includes(norm(x[0])));if(c.length>1&&a){const f=c.filter(x=>norm(x[1]).includes(a)||a.includes(norm(x[1])));if(f.length)c=f}return c[0]||null}
+function row(el,l,t){const d=document.createElement('div'),b=document.createElement('b');b.textContent=l+': ';d.append(b,document.createTextNode(t));el.append(d)}
+function link(el,t,u){const a=document.createElement('a');a.textContent=t;a.href=u;a.target='_blank';a.rel='noopener';a.style.color='var(--a)';el.append(a,' ')}
+async function analizar(){const ti=$('ti').value.trim(),ar=$('ar').value.trim(),q=norm(ti),el=$('msg'),ly=$('ly');
+ if(q.length<3){el.textContent='Escribe al menos 3 letras del título.';return}
+ el.textContent='Buscando en la web…';$('bAn').disabled=true;const C=findCat(q,norm(ar));let W=null;
+ if($('web').checked&&navigator.onLine){try{W=await webSearch(ti,ar)}catch(e){log('Web: '+e.message)}}else log('Sin búsqueda web (desactivada o sin conexión)');
+ $('bAn').disabled=false;const f=W?W.f:{},D={};
+ if(C){Object.assign(D,{tn:C[2],mi:C[3],bpm:C[4],ts:C[5],bc:C[6],pr:C[7],tono:C[8],st:new Set(C[9])});$('ti').value=C[0];$('ar').value=C[1]}
+ if(f.tn!=null){D.tn=f.tn;D.mi=f.mi}
+ if(f.seq){const t0=f.tn!=null?f.tn:nt(f.seq[0]),m0=f.mi||(/^[A-G][#♯b♭]?(m7|min|m)(?!aj)/.test(f.seq[0])?'m':'M'),rs=f.seq.map(c=>toRoman(c,t0)).filter(Boolean);
+  if(rs.length>=3){D.pr=rs.join(' ');D.tn=t0;D.mi=m0;if(f.tn==null)log('Tonalidad deducida del primer acorde: '+f.seq[0])}}
+ if(f.bpm)D.bpm=f.bpm;
+ if(f.ts&&[...$('ts').options].some(o=>o.value===f.ts)){D.ts=f.ts;D.bc={'6/8':2,'3/4':3,'12/8':4}[f.ts]||4}
+ if(W&&W.tone!=null)D.tono=W.tone;if(W&&W.st.size)D.st=W.st;
+ const got=[],miss=[];[['tn','Tonalidad'],['bpm','Tempo'],['ts','Compás'],['seq','Progresión']].forEach(([k,n])=>{if(f[k]!=null&&W.by[k])got.push(n+' (Wikipedia '+W.by[k].lang+')');else if(C)got.push(n+' (catálogo)');else miss.push(n)});
+ el.textContent='';ly.textContent='';
+ if(!got.length&&!(W&&(W.lyr||W.mb))){el.textContent=(navigator.onLine?'No encontré datos de esa canción (revisa título e intérprete). ':'Sin conexión y la canción no está en el catálogo. ')+'Ingresa a mano tónica, modo, BPM, compás y progresión.';return}
+ if(got.length)row(el,'Encontrado',got.join(', '));if(miss.length)row(el,'Falta (complétalo a mano)',miss.join(', '));
+ if(W&&W.mb)row(el,'MusicBrainz',W.mb.t+' — '+W.mb.a+(W.mb.y?' ('+W.mb.y+')':''));
+ if(W)W.pages.forEach(p=>link(el,'Wikipedia ('+p.lang+'): '+p.t,p.url));
+ if(C){const l=C[10].split('|');row(ly,'Tema (catálogo)',l[0]);row(ly,'Imágenes',l[1]);row(ly,'Forma',l[2])}
+ if(W&&W.lyr){row(ly,'Wikipedia — '+W.lyr.h,W.lyr.t);link(ly,'Fuente: '+W.lyr.p.t+' (CC BY-SA)',W.lyr.p.url)}else if(!C)ly.textContent='Sin información lírica encontrada; describe el tema en la temática.';
+ if(D.tn!=null)$('tn').value=D.tn;if(D.mi)$('mo').value=D.mi;if(D.bpm)$('bpm').value=D.bpm;if(D.ts)$('ts').value=D.ts;if(D.bc)$('bc').value=D.bc;if(D.pr)$('pr').value=D.pr;
+ if(D.tono!=null)$('tono').value=D.tono;if(D.st){sel=new Set(D.st);drawSt()}render();log('Análisis aplicado. Fuentes: '+got.join('; '))}
+async function ia(){const P=cur(),k=+$('tono').value,key=nm(P.tn,flatKey(P.tn,P.mi))+(P.mi==='m'?' menor':' mayor'),b=$('bIA');
+ const pr=`Escribe una letra de canción ORIGINAL en español sobre "${$('tema').value.trim()||'lo que más quiero'}" con tono ${TONES[k][0]}. Estilo: ${[...sel].map(i=>ST[i][0]).join(', ')||'balada'}. Voz: ${$('voz').value}. Compás ${P.ts}, ${P.bpm} BPM, tonalidad ${key}. Estructura con etiquetas: [Verse 1], [Chorus], [Verse 2], [Chorus], [Bridge], [Final Chorus], [Outro]. Versos de 8 a 11 sílabas con rima, imágenes concretas, sin clichés, sin copiar canciones existentes. Responde solo con la letra.`;
+ b.disabled=true;b.textContent='Generando…';
+ try{const r=await fetch('https://text.pollinations.ai/'+encodeURIComponent(pr)+'?model=openai',{signal:ctrl(45000)}),x=(await r.text()).trim();if(!r.ok||x.length<80)throw new Error('respuesta '+r.status);$('lt').value=x;log('Letra IA ok ('+x.length+' car.)')}
+ catch(e){log('IA: '+e.message);toast('La IA en línea no respondió; se conserva la letra actual')}b.disabled=false;b.textContent='✨ Mejorar con IA en línea'}
 function drawSt(){$('sts').innerHTML=ST.map((s,i)=>`<span class="st${sel.has(i)?' on':''}" data-i="${i}">${s[0]}</span>`).join('')}
 const LY=[
 {V:["Huele a tarde de domingo y a ventana de ayer,/y en cada rincón te nombro, hablo de {t} sin querer.","Las fotos amarillas me devuelven la niñez,/y canto por {t} como entonces, otra vez.","El reloj de la cocina se quedó en aquel verano,/y yo sigo recordando con la sombra de tu mano.","Por la calle de mi infancia vuelve el eco de una voz,/que me habla de {t} y me abraza como un adiós.","Cuánto camino hicimos sin mirar atrás,/y hoy {t} me alcanza y no me deja en paz."],
@@ -140,13 +200,13 @@ async function cp(x){try{await navigator.clipboard.writeText(x)}catch(e){const a
 function init(){$('tn').innerHTML=NS.map((n,i)=>`<option value="${i}">${n}</option>`).join('');$('tono').innerHTML=TONES.map((x,i)=>`<option value="${i}">${x[0]}</option>`).join('');
  $('voz').innerHTML=VZ.map(x=>`<option>${x[0]}</option>`).join('');$('dl').innerHTML=CAT.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('');
  drawSt();render();
- $('bAn').onclick=analizar;$('bPl').onclick=play;$('bSt').onclick=stop;$('bGen').onclick=()=>gen(false);$('bGen2').onclick=()=>gen(true);
+ $('bAn').onclick=analizar;$('bPl').onclick=play;$('bSt').onclick=stop;$('bGen').onclick=()=>gen(false);$('bGen2').onclick=()=>gen(true);$('bIA').onclick=ia;
  ['tn','mo','bpm','ts','bc','pr'].forEach(i=>$(i).addEventListener('input',render));
  $('chs').onclick=e=>{const c=e.target.closest('.ch');if(c)one(+c.dataset.i)};
  $('sts').onclick=e=>{const c=e.target.closest('.st');if(!c)return;const i=+c.dataset.i;sel.has(i)?sel.delete(i):sel.add(i);drawSt()};
  document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>cp($(b.dataset.c).value));
  $('bEx').onclick=()=>{const tx='== PROMPT DE ESTILO (SUNO) ==\n'+$('p1').value+'\n\n== VERSIÓN CORTA ==\n'+$('p2').value+'\n\n== LETRA ==\n'+$('lt').value,a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([tx],{type:'text/plain;charset=utf-8'}));a.download='cancion_suno.txt';document.body.appendChild(a);a.click();a.remove();log('Exportado .txt')};
- log('Listo. Catálogo: '+CAT.length+' canciones. WebAudio: '+(window.AudioContext||window.webkitAudioContext?'sí':'NO'))}
+ log('Listo. En línea: '+navigator.onLine+'. Catálogo: '+CAT.length+' canciones. WebAudio: '+(window.AudioContext||window.webkitAudioContext?'sí':'NO'))}
 init();
 </script></body></html>
