@@ -1,0 +1,152 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Compositor Musicológico</title>
+<style>
+:root{--bg:#14121a;--c:#201d2c;--t:#eee;--m:#9a94b0;--a:#f0a35e;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0 auto;max-width:760px;padding:12px;font:15px system-ui,sans-serif;background:var(--bg);color:var(--t)}
+h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:0 0 8px;color:var(--a)}.s{color:var(--m);font-size:13px}
+section{background:var(--c);border-radius:12px;padding:12px;margin:12px 0}
+label{display:block;font-size:12px;color:var(--m);margin:8px 0 3px}
+input,select,textarea{width:100%;padding:9px;border-radius:8px;border:1px solid #3a3550;background:#171421;color:var(--t);font:inherit}
+textarea{min-height:120px}.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{padding:10px 14px;border:0;border-radius:8px;background:var(--a);color:#111;font-weight:700;margin:8px 6px 0 0}
+button.o{background:#3a3550;color:var(--t)}
+.ch,.st{display:inline-block;padding:6px 10px;border-radius:8px;background:#2b2740;margin:3px;cursor:pointer;text-align:center}
+.ch small{display:block;font-size:10px;color:var(--m)}.ch.on,.st.on{background:var(--a);color:#111}.ch.on small{color:#333}
+#msg,#ly{font-size:13px;margin-top:8px;color:var(--m)}#ly b{color:var(--t)}
+#diag{font:11px monospace;white-space:pre-wrap;color:#8fd19e;max-height:160px;overflow:auto}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:8px 16px;border-radius:20px;display:none}
+</style></head><body>
+<h1>🎼 Compositor Musicológico</h1><div class="s">Analiza una canción de referencia → crea prompt para Suno y letra original en español. Funciona sin conexión.</div>
+
+<section><h2>1 · Canción de referencia</h2>
+<label>Título</label><input id="ti" list="dl" placeholder="Ej.: Let It Be" autocomplete="off">
+<label>Intérprete</label><input id="ar" placeholder="Ej.: The Beatles" autocomplete="off">
+<datalist id="dl"></datalist>
+<button id="bAn">Analizar</button><div id="msg"></div></section>
+
+<section><h2>2 · Análisis armónico y lírico</h2>
+<div class="g"><div><label>Tónica</label><select id="tn"></select></div><div><label>Modo</label><select id="mo"><option value="M">Mayor</option><option value="m">Menor</option></select></div>
+<div><label>Tempo (BPM)</label><input id="bpm" type="number" min="40" max="220" value="90"></div>
+<div><label>Compás</label><select id="ts"><option>4/4</option><option>3/4</option><option>6/8</option><option>12/8</option><option>2/4</option></select></div>
+<div><label>Pulsos por acorde</label><select id="bc"><option>2</option><option>3</option><option selected>4</option><option>6</option><option>8</option></select></div></div>
+<label>Progresión (grados romanos, minúscula = menor; ej. I V vi IV, i bVII bVI V7)</label><input id="pr" value="I V vi IV">
+<div id="chs" style="margin-top:8px"></div>
+<button id="bPl">▶ Escuchar</button><button class="o" id="bSt">■ Detener</button>
+<div class="s" style="margin-top:6px">Toca un acorde para oírlo solo. Triadas simplificadas; tempos aproximados: verifícalos de oído.</div>
+<div id="ly"></div></section>
+
+<section><h2>3 · Tu canción</h2>
+<label>Temática</label><input id="tema" placeholder="Ej.: mi padre y su oficio, el mar de mi infancia">
+<label>Tono emocional</label><select id="tono"></select>
+<label>Estilos musicales (toca para elegir varios)</label><div id="sts"></div>
+<label>Registro vocal</label><select id="voz"></select>
+<button id="bGen">✨ Generar</button></section>
+
+<section id="res" style="display:none"><h2>4 · Resultado</h2>
+<label id="lbl1">Prompt de estilo para Suno</label><textarea id="p1" readonly></textarea>
+<label>Versión corta (≤200 car.)</label><textarea id="p2" readonly style="min-height:60px"></textarea>
+<label>Letra (con etiquetas de sección para Suno)</label><textarea id="lt" style="min-height:300px"></textarea>
+<button data-c="p1">Copiar estilo</button><button data-c="p2" class="o">Copiar corto</button><button data-c="lt">Copiar letra</button><button id="bEx" class="o">Exportar .txt</button><button id="bGen2" class="o">Otra versión de letra</button>
+<div class="s" style="margin-top:8px">El prompt va en inglés porque Suno lo interpreta mejor; la letra sale en español. Sin nombres de artistas.</div></section>
+
+<details><summary class="s">Diagnóstico</summary><div id="diag"></div></details>
+<div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const log=m=>{$('diag').textContent+=new Date().toLocaleTimeString()+' '+m+'\n'};
+window.onerror=(m,u,l)=>log('ERROR '+m+' l.'+l);window.addEventListener('unhandledrejection',e=>log('PROMESA '+e.reason));
+const NS=["C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"],SH=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"],FL=["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
+const MAJ=[0,2,4,5,7,9,11],RN={i:0,ii:1,iii:2,iv:3,v:4,vi:5,vii:6},FN=['Tónica','Subdominante','Tónica (mediante)','Subdominante','Dominante','Tónica (relativa)','Dominante'];
+const TONES=[["nostálgico","nostalgic"],["romántico","romantic and tender"],["melancólico","melancholic"],["esperanzado","hopeful and uplifting"],["rebelde","defiant and energetic"]];
+const ST=[["Balada pop","pop ballad"],["Rock suave","soft rock"],["Folk","acoustic folk"],["Tango","tango"],["Bolero","bolero"],["Vals criollo","Latin waltz"],["Cumbia","cumbia"],["Bossa nova","bossa nova"],["Reggae","reggae"],["Soul","soul"],["Blues","blues"],["Rock alternativo","alternative rock"],["Reggaetón suave","smooth reggaeton"],["Balada romántica latina","Latin romantic ballad"],["Nueva canción","Latin American nueva canción"],["Folclore andino","Andean folk"]];
+const VZ=[["Soprano","soprano female vocal"],["Mezzosoprano","mezzo-soprano female vocal"],["Contralto","deep alto female vocal"],["Tenor","tenor male vocal"],["Barítono","baritone male vocal"],["Bajo","bass male vocal"],["Voz susurrada","breathy whispered vocal"],["Dúo voz masculina y femenina","male and female duet"]];
+// [título, intérprete, tónica, modo, bpm, compás, pulsos/acorde, progresión, tono, estilos, "tema|imágenes|forma"]
+const CAT=[
+["Hotel California","Eagles",11,"m",74,"4/4",4,"i V bVII IV bVI bIII iv V",2,[1,2],"Seducción y trampa del lujo; el sueño californiano como encierro|Desierto, hotel, espejos, vino: alegoría de excesos|Versos narrativos largos, estribillo breve, tono de relato oscuro"],
+["Let It Be","The Beatles",0,"M",76,"4/4",4,"I V vi IV",3,[0,9],"Consuelo y aceptación en tiempos difíciles|Una figura maternal, la noche oscura y una luz que persiste|Estrofa-estribillo con refrán repetido, estilo gospel"],
+["Stand By Me","Ben E. King",9,"M",118,"4/4",4,"I vi IV V",1,[9],"Lealtad incondicional ante la adversidad|Noche oscura, montañas que caen, mar que se desborda|Verso corto repetitivo, ritmo de bajo ostinato"],
+["Someone Like You","Adele",9,"M",67,"4/4",4,"I V vi IV",2,[0],"Desamor y aceptación de que el otro rehízo su vida|Visita inesperada, recuerdos concretos, deseo de lo mejor|Balada de piano; estribillo que sube en intensidad"],
+["Zombie","The Cranberries",4,"m",84,"4/4",4,"i bVI bIII bVII",4,[11],"Protesta contra la violencia y el olvido de las víctimas|Imágenes de guerra y vida cotidiana en contraste|Estrofas tensas, estribillo gritado con gran contraste dinámico"],
+["Despacito","Luis Fonsi",11,"m",89,"4/4",4,"i bVI bIII bVII",1,[12,13],"Seducción lenta y juego de cortejo|Baile, ritmo, cuerpo, metáforas sensuales|Estribillo pegajoso con fórmula repetida, rima pareada"],
+["Smells Like Teen Spirit","Nirvana",5,"m",117,"4/4",4,"i iv bIII bVI",4,[11],"Apatía generacional, ironía y rechazo del sistema|Frases irónicas, contradicciones, imágenes absurdas|Contraste verso suave / estribillo explosivo"],
+["Creep","Radiohead",7,"M",92,"4/4",4,"I III IV iv",2,[11],"Inseguridad, autodesprecio y deseo inalcanzable|Primera persona confesional, contraste ideal/realidad|Estribillo repetido y creciente; el acorde menor final cambia el ánimo"],
+["Imagine","John Lennon",0,"M",76,"4/4",4,"I Imaj7 IV IV",3,[0],"Utopía de paz sin fronteras ni posesiones|Cielo, países, religiones como límites por borrar|Verso en condicional (“imagina…”), lenguaje simple y directo"],
+["No Woman No Cry","Bob Marley",0,"M",78,"4/4",4,"I V vi IV",0,[8],"Consuelo y memoria del barrio, resiliencia|Recuerdos, fuego en la calle, amigos, lucha cotidiana|Estribillo-mantra repetido; narración en primera persona"],
+["Knockin' on Heaven's Door","Bob Dylan",7,"M",68,"4/4",4,"I V ii I V IV",2,[2],"Despedida y cansancio de quien ya no puede seguir|Placa, armas que se dejan, nubes oscuras|Dos estrofas cortas y un estribillo-refrán casi mantra"],
+["Hey Jude","The Beatles",5,"M",74,"4/4",4,"I V V7 I IV I V I",3,[0],"Ánimo para abrirse al amor tras la pérdida|Segunda persona, consejos, “dejarla entrar”|Verso-puente y larga coda repetitiva que crece"],
+["Perfect","Ed Sheeran",8,"M",63,"12/8",4,"I vi IV V",1,[0],"Amor sereno y proyecto de vida en pareja|Baile en la oscuridad, recuerdos de infancia, promesas|Balada en 12/8; estrofas narrativas, estribillo de promesa"],
+["Hallelujah","Leonard Cohen",0,"M",56,"6/8",2,"I vi I vi IV V I V",2,[2,0],"Amor, fe y derrota entrelazados|Referencias bíblicas, el rey David, acordes secretos|Estrofas con rima rica y estribillo-refrán de una palabra"]];
+let AC,M,tm=[],sel=new Set();
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,'').trim();
+const flatKey=(tn,mi)=>(mi==='M'?[5,10,3,8,1,6]:[2,7,0,5,10,3]).includes(tn);
+function chord(tok,tn,mi){const m=tok.match(/^([b#]?)(VII|VI|IV|V|III|II|I|vii|vi|iv|v|iii|ii|i)(maj7|dim|°|sus4|7|6)?$/);if(!m)return null;
+ const up=m[2]===m[2].toUpperCase(),d=RN[m[2].toLowerCase()],ac=m[1]==='b'?-1:m[1]==='#'?1:0,s=m[3]||'';
+ const r=(tn+MAJ[d]+ac+12)%12;let iv=up?[0,4,7]:[0,3,7],nm=(flatKey(tn,mi)?FL:SH)[r];
+ if(s==='dim'||s==='°'){iv=[0,3,6];nm+='dim'}else if(s==='sus4'){iv=[0,5,7];nm+='sus4'}
+ else{nm+=(up?'':'m')+s;if(s==='7')iv.push(10);if(s==='maj7')iv.push(11);if(s==='6')iv.push(9)}
+ return{n:nm,r,iv,fn:ac&&mi==='M'?'Préstamo modal':FN[d]}}
+function cur(){const tn=+$('tn').value,mi=$('mo').value,ts=$('ts').value,bpm=Math.max(40,Math.min(220,+$('bpm').value||90)),bc=+$('bc').value;
+ const all=$('pr').value.trim().split(/[\s,|\-–]+/).filter(Boolean),toks=[],ch=[],bad=[];
+ all.forEach(t=>{const c=chord(t,tn,mi);if(c){toks.push(t);ch.push(c)}else bad.push(t)});return{tn,mi,ts,bpm,bc,toks,ch,bad}}
+function render(){const P=cur();$('chs').innerHTML=P.ch.map((c,i)=>`<div class="ch" data-i="${i}"><b>${c.n}</b><small>${P.toks[i]}<br>${c.fn}</small></div>`).join('')+(P.bad.length?`<div class="s">⚠ No reconocido: ${P.bad.join(' ')}</div>`:'')}
+function note(m,t,d,g){const o=AC.createOscillator(),v=AC.createGain();o.type='triangle';o.frequency.value=440*Math.pow(2,(m-69)/12);
+ v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g,t+.02);v.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(v);v.connect(M);o.start(t);o.stop(t+d+.05)}
+function hit(c,t,d,g){c.iv.forEach(i=>note(48+c.r+i,t,d,g/c.iv.length));note(36+c.r+12,t,d,g*.6)}
+function boot(){if(!AC){AC=new(window.AudioContext||window.webkitAudioContext)()}AC.resume();stop();M=AC.createGain();M.connect(AC.destination);log('Audio: '+AC.state)}
+function stop(){tm.forEach(clearTimeout);tm=[];if(M){try{M.disconnect()}catch(e){}M=null}document.querySelectorAll('.ch.on').forEach(e=>e.classList.remove('on'))}
+function play(){boot();const P=cur();if(!P.ch.length){log('Sin acordes');return}
+ const spb=60/P.bpm,dur=P.bc*spb;let t0=AC.currentTime+.1,n=0;
+ (function pass(){const mm=M;if(!mm)return;P.ch.forEach((c,i)=>{const s=t0+i*dur;for(let b=0;b<P.bc;b++)hit(c,s+b*spb,spb*1.6,b?.18:.3);
+  tm.push(setTimeout(()=>{document.querySelectorAll('.ch.on').forEach(e=>e.classList.remove('on'));document.querySelectorAll(`.ch[data-i="${i}"]`).forEach(e=>e.classList.add('on'))},Math.max(0,(s-AC.currentTime)*1000)))});
+  t0+=P.ch.length*dur;const w=(t0-AC.currentTime)*1000;if(++n<2)tm.push(setTimeout(pass,w-300));else tm.push(setTimeout(stop,w+300))})()}
+function one(i){boot();const c=cur().ch[i];if(c){hit(c,AC.currentTime+.05,1.6,.35)}}
+function nm(r,f){return(f?FL:SH)[r]}
+function analizar(){const q=norm($('ti').value),a=norm($('ar').value);if(q.length<3){$('msg').textContent='Escribe al menos 3 letras del título.';return}
+ let c=CAT.filter(x=>norm(x[0]).includes(q)||q.includes(norm(x[0])));if(c.length>1&&a){const f=c.filter(x=>norm(x[1]).includes(a)||a.includes(norm(x[1])));if(f.length)c=f}
+ if(!c.length){$('msg').textContent='No está en el catálogo integrado ('+CAT.length+' canciones). Ingresa a mano tónica, modo, BPM, compás y progresión de lo que conozcas de la canción.';$('ly').innerHTML='<b>Letra:</b> sin análisis automático para esta canción; describe su tema en el campo de temática si quieres inspirarte en ella.';log('Sin coincidencia: '+q);return}
+ const x=c[0];$('ti').value=x[0];$('ar').value=x[1];$('tn').value=x[2];$('mo').value=x[3];$('bpm').value=x[4];$('ts').value=x[5];$('bc').value=x[6];$('pr').value=x[7];$('tono').value=x[8];
+ sel=new Set(x[9]);drawSt();const l=x[10].split('|');
+ $('ly').innerHTML=`<b>Tema:</b> ${l[0]}<br><b>Imágenes:</b> ${l[1]}<br><b>Forma:</b> ${l[2]}`;
+ $('msg').textContent='Análisis cargado: '+x[0]+' — '+x[1]+'. Los campos son editables; el tono y los estilos de abajo se preseleccionaron.';render();log('Catálogo: '+x[0])}
+function drawSt(){$('sts').innerHTML=ST.map((s,i)=>`<span class="st${sel.has(i)?' on':''}" data-i="${i}">${s[0]}</span>`).join('')}
+const LY=[
+{V:["Huele a tarde de domingo y a ventana de ayer,/y en cada rincón te nombro, hablo de {t} sin querer.","Las fotos amarillas me devuelven la niñez,/y canto por {t} como entonces, otra vez.","El reloj de la cocina se quedó en aquel verano,/y yo sigo recordando con la sombra de tu mano.","Por la calle de mi infancia vuelve el eco de una voz,/que me habla de {t} y me abraza como un adiós.","Cuánto camino hicimos sin mirar atrás,/y hoy {t} me alcanza y no me deja en paz."],
+C:["Y vuelvo, vuelvo siempre al lugar donde empecé,/con {t} guardado en el pecho, tal como lo dejé.","Dime si el tiempo cura lo que no se olvidó,/o si {t} seguirá viviendo en mi canción."],
+P:["Y si algún día el olvido quiere llamar a mi puerta,/{t} será la luz que me mantenga despierta.","Todo se va, todo vuelve en forma de canción,/y llevo {t} dentro del corazón."]},
+{V:["Me desarmas con un gesto y no sé cómo explicar,/que hasta {t} me suena a ti cuando te veo llegar.","Tu risa es un puerto donde quiero naufragar,/y cada noche escribo sobre {t} para no callar.","Si me miras me detengo, si te alejas me deshago,/y {t} es el pretexto para quedarme a tu lado.","Te busco entre la gente, te encuentro en el silencio,/y hablo de {t} bajito porque contigo lo siento.","Bailemos sin prisa, que la noche es tuya y mía,/y piensa en {t} mientras nace el día."],
+C:["Quédate, quédate, que el mundo puede esperar,/yo canto por {t} y tú me enseñas a volar.","Eres la canción que no supe escribir,/y pienso en {t} y no quiero irme de aquí."],
+P:["Si mañana el tiempo se acaba, que nos pille abrazados,/hablando de {t} con los ojos cerrados.","Cántame bajito, dime que sí otra vez,/que hable de {t} cada amanecer."]},
+{V:["La lluvia golpea el vidrio y no sé cómo parar,/de pensar en {t} y en todo lo que dejé atrás.","Hay un hueco en la mesa donde cabe el silencio,/y yo vivo recordando {t} como un pequeño tormento.","Caminé por la ciudad con el alma en un hilo,/pensando en {t} y en lo poco que vivo.","Las noches son más largas desde que no estás,/y escribo sobre {t} por no llorar de más.","Se apagó la luz del cuarto y quedó el cansancio,/mientras pienso en {t} como en un viejo espacio."],
+C:["Duele, duele recordar lo que fuimos ayer,/y hablar de {t} sin poderlo ya tener.","Y aunque el cielo se oscurezca, sigo aquí,/cantando por {t} aunque no estés junto a mí."],
+P:["Quizá todo era pasajero, quizá no,/pero {t} sigue en mí, y eso nadie lo borró.","Si me ves llorando, no preguntes por qué,/es solo que {t} me quiebra a veces, ya lo sé."]},
+{V:["Amanece despacito sobre el techo del hogar,/y yo canto por {t} con ganas de empezar.","Cada paso que doy me acerca a lo que soñé,/y por {t} sigo andando porque creo, porque sé.","Hay un cielo despejado detrás de la tormenta,/y hablar de {t} me devuelve la fuerza que me alienta.","Con las manos abiertas me voy a levantar,/pensando en {t} y en lo que está por llegar.","El camino es largo, pero el viento va a favor,/y {t} es la brújula que me da el valor."],
+C:["Vamos a florecer, que la aurora ya llegó,/cantemos por {t} que el mundo despertó.","Arriba el corazón, que no está todo perdido,/con {t} en el pecho me siento renacido."],
+P:["Si caigo, me levanto; si lloro, vuelvo a reír,/porque {t} me enseñó que hay mucho por vivir.","Que se abra el horizonte y nos deje pasar,/que cantaremos por {t} sin dejar de soñar."]},
+{V:["Nos dijeron que callemos y que bajemos la voz,/pero hablo de {t} y levanto la canción.","Las paredes tienen ojos, las calles tienen miedo,/y yo grito por {t} aunque tiemble el suelo.","No pedimos permiso para ser quienes somos,/y cantar por {t} es lo único que tenemos.","Que se rompan las cadenas, que se caigan los muros,/hablando de {t} me siento más seguro.","Me quisieron domesticar y no lo consiguieron,/porque por {t} los miedos se me fueron."],
+C:["¡Que se oiga, que se oiga, que nadie lo pueda callar!/Cantamos por {t} y no vamos a parar.","Somos chispa, somos trueno, somos la revolución,/y {t} es la bandera de nuestra canción."],
+P:["Si caemos, caeremos de pie y con la frente en alto,/hablando de {t} sin miedo ni sobresalto.","Que tiemble el que manda, que tiemble el que miente,/que {t} nos hace fuertes y nos pone de frente."]}];
+function gen(newOnly){const t=($('tema').value.trim()||'lo que más quiero').toLowerCase(),k=+$('tono').value,L=LY[k];
+ const fix=s=>s.replace(/\{t\}/g,t).replace(/\bde el\b/g,'del').replace(/\ba el\b/g,'al').replace(/^./,x=>x.toUpperCase());
+ const vc=x=>x.split('/').map(fix).join('\n'),sh=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+ const v=sh(L.V),ch=L.C.map(vc).join('\n'),br=L.P.map(vc).join('\n');
+ $('lt').value=`[Intro]\n(instrumental)\n\n[Verse 1]\n${vc(v[0])}\n${vc(v[1])}\n\n[Chorus]\n${ch}\n\n[Verse 2]\n${vc(v[2])}\n${vc(v[3])}\n\n[Chorus]\n${ch}\n\n[Bridge]\n${br}\n\n[Final Chorus]\n${ch}\n\n[Outro]\n${fix(L.C[0].split('/')[0])}`;
+ if(newOnly){log('Letra regenerada');return}
+ const P=cur(),fl=flatKey(P.tn,P.mi),key=nm(P.tn,fl)+(P.mi==='m'?' minor':' major'),sty=[...sel].sort((a,b)=>a-b).map(i=>ST[i][1]),voz=VZ[$('voz').selectedIndex][1],mood=TONES[k][1];
+ const long=[...sty,mood,voz,'lyrics sung in Spanish','key of '+key,P.bpm+' BPM',P.ts+' time signature','chord progression '+P.toks.join('-')+' ('+P.ch.map(c=>c.n).join(' - ')+')','warm clear mix'].join(', ');
+ const short=[...sty.slice(0,2),mood,voz,P.bpm+' BPM',key].join(', ').slice(0,200);
+ $('p1').value=long;$('p2').value=short;$('lbl1').textContent='Prompt de estilo para Suno ('+long.length+' car.)';
+ $('res').style.display='block';$('res').scrollIntoView({behavior:'smooth'});log('Generado: '+P.toks.join(' ')+' / '+P.bpm+' BPM')}
+function toast(m){const e=$('toast');e.textContent=m;e.style.display='block';setTimeout(()=>e.style.display='none',1400)}
+async function cp(x){try{await navigator.clipboard.writeText(x)}catch(e){const a=document.createElement('textarea');a.value=x;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}toast('Copiado')}
+function init(){$('tn').innerHTML=NS.map((n,i)=>`<option value="${i}">${n}</option>`).join('');$('tono').innerHTML=TONES.map((x,i)=>`<option value="${i}">${x[0]}</option>`).join('');
+ $('voz').innerHTML=VZ.map(x=>`<option>${x[0]}</option>`).join('');$('dl').innerHTML=CAT.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('');
+ drawSt();render();
+ $('bAn').onclick=analizar;$('bPl').onclick=play;$('bSt').onclick=stop;$('bGen').onclick=()=>gen(false);$('bGen2').onclick=()=>gen(true);
+ ['tn','mo','bpm','ts','bc','pr'].forEach(i=>$(i).addEventListener('input',render));
+ $('chs').onclick=e=>{const c=e.target.closest('.ch');if(c)one(+c.dataset.i)};
+ $('sts').onclick=e=>{const c=e.target.closest('.st');if(!c)return;const i=+c.dataset.i;sel.has(i)?sel.delete(i):sel.add(i);drawSt()};
+ document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>cp($(b.dataset.c).value));
+ $('bEx').onclick=()=>{const tx='== PROMPT DE ESTILO (SUNO) ==\n'+$('p1').value+'\n\n== VERSIÓN CORTA ==\n'+$('p2').value+'\n\n== LETRA ==\n'+$('lt').value,a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([tx],{type:'text/plain;charset=utf-8'}));a.download='cancion_suno.txt';document.body.appendChild(a);a.click();a.remove();log('Exportado .txt')};
+ log('Listo. Catálogo: '+CAT.length+' canciones. WebAudio: '+(window.AudioContext||window.webkitAudioContext?'sí':'NO'))}
+init();
+</script></body></html>

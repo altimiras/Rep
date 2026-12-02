@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Musicología & Composición IA</title>
+<style>
+:root{--bg:#10131b;--panel:#1a2030;--panel2:#222b3d;--ink:#f4f5f8;--muted:#aeb8ca;--accent:#e4b45f;--line:#344057;--good:#8bd3a7}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(140deg,#10131b,#171d2a 60%,#111722);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:28px 20px 20px;max-width:1100px;margin:auto}h1{font-size:clamp(25px,4vw,38px);line-height:1.12;margin:0 0 8px}header p{color:var(--muted);max-width:780px;margin:0}
+main{max-width:1100px;margin:auto;padding:0 20px 40px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 18px}.tab{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 15px;border-radius:10px;cursor:pointer}.tab.active{background:var(--accent);color:#1a1a1a;border-color:var(--accent);font-weight:700}
+.panel{background:rgba(26,32,48,.94);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 12px 30px #0002}.section-title{font-size:19px;margin:0 0 14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}.field{display:flex;flex-direction:column;gap:6px}.field.full{grid-column:1/-1}label{font-size:13px;color:var(--muted)}input,select,textarea{width:100%;background:#111724;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:11px 12px;font:inherit;outline:none}input:focus,select:focus,textarea:focus{border-color:var(--accent)}textarea{min-height:95px;resize:vertical}.hint{font-size:12px;color:var(--muted)}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.btn{border:0;border-radius:9px;padding:10px 15px;background:var(--accent);color:#1a1a1a;font-weight:700;cursor:pointer}.btn.secondary{background:var(--panel2);border:1px solid var(--line);color:var(--ink)}.btn:active{transform:translateY(1px)}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}.metric{background:#111724;border:1px solid var(--line);border-radius:11px;padding:12px}.metric strong{display:block;font-size:20px;color:var(--accent)}.metric span{font-size:12px;color:var(--muted)}
+.chords{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.chord{background:#111724;border:1px solid var(--line);border-radius:10px;padding:10px 13px;min-width:72px;text-align:center}.chord b{display:block;font-size:19px}.chord small{color:var(--muted)}
+.note{padding:11px 13px;border-left:3px solid var(--accent);background:#111724;border-radius:7px;color:var(--muted);font-size:13px;margin-top:12px}
+.output{white-space:pre-wrap;background:#111724;border:1px solid var(--line);border-radius:10px;padding:14px;min-height:100px;font-family:ui-monospace,SFMono-Regular,monospace;font-size:13px;overflow-wrap:anywhere}
+.hidden{display:none!important}.tag{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:3px 8px;color:var(--muted);font-size:11px;margin-left:6px}
+footer{max-width:1100px;margin:auto;padding:0 20px 30px;color:var(--muted);font-size:12px}
+@media(max-width:700px){.grid,.grid.three{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.panel{padding:15px}header{padding-top:22px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Musicología & Composición IA</h1>
+  <p>Analiza una referencia musical, escucha su armonía y transforma los rasgos musicales elegidos en una composición original en español y un prompt listo para Suno.</p>
+</header>
+<main>
+  <nav class="tabs">
+    <button class="tab active" data-tab="analysis">1. Análisis musical</button>
+    <button class="tab" data-tab="compose">2. Crear canción</button>
+    <button class="tab" data-tab="export">3. Exportar</button>
+  </nav>
+
+  <section id="analysis" class="tabpage">
+    <div class="panel">
+      <h2 class="section-title">Canción de referencia</h2>
+      <div class="grid">
+        <div class="field"><label for="song">Título</label><input id="song" placeholder="Ej.: A Whiter Shade of Pale"></div>
+        <div class="field"><label for="artist">Intérprete / grupo</label><input id="artist" placeholder="Ej.: Procol Harum"></div>
+        <div class="field"><label for="key">Tonalidad</label><select id="key"><option value="C">Do mayor (C)</option><option value="G">Sol mayor (G)</option><option value="D">Re mayor (D)</option><option value="A">La mayor (A)</option><option value="E">Mi mayor (E)</option><option value="F">Fa mayor (F)</option><option value="Bb">Si♭ mayor (Bb)</option><option value="Am">La menor (Am)</option><option value="Em">Mi menor (Em)</option><option value="Dm">Re menor (Dm)</option><option value="Gm">Sol menor (Gm)</option><option value="Cm">Do menor (Cm)</option><option value="Bm">Si menor (Bm)</option></select></div>
+        <div class="field"><label for="bpm">Tempo (BPM)</label><input id="bpm" type="number" min="30" max="240" value="96"></div>
+        <div class="field"><label for="meter">Compás</label><select id="meter"><option>4/4</option><option>3/4</option><option>6/8</option><option>2/4</option><option>12/8</option><option>5/4</option><option>7/8</option></select></div>
+        <div class="field"><label for="feel">Sensación rítmica</label><select id="feel"><option>Recto / straight</option><option>Swing</option><option>Shuffle</option><option>Balada amplia</option><option>Ritmo bailable</option><option>Ritmo ternario</option><option>Rock enérgico</option></select></div>
+        <div class="field full"><label for="progression">Progresión armónica (separa acordes con espacios o comas)</label><input id="progression" value="C Am F G" placeholder="Ej.: Am F C G"></div>
+        <div class="field full"><label for="degrees">Grados romanos (opcional; si se deja vacío, se propone una lectura orientativa)</label><input id="degrees" placeholder="Ej.: I – vi – IV – V"></div>
+        <div class="field full"><label for="lyricNotes">Observaciones líricas de la referencia (opcional; no pegues letras completas protegidas)</label><textarea id="lyricNotes" placeholder="Tema, narrador, imágenes, perspectiva, evolución emocional, tipo de rima..."></textarea></div>
+      </div>
+      <div class="note">La app no consulta catálogos musicales ni reconoce audio automáticamente. Completa tonalidad, BPM y acordes a partir de una fuente fiable o de tu oído. El análisis lírico se basa en tus observaciones, no en la reproducción ni en la letra íntegra de la canción.</div>
+      <div class="actions"><button class="btn" id="analyze">Analizar armonía</button><button class="btn secondary" id="playAll">▶ Escuchar progresión</button><button class="btn secondary" id="stop">■ Detener</button></div>
+    </div>
+    <div class="panel">
+      <h2 class="section-title">Ficha musicológica <span class="tag">editable / orientativa</span></h2>
+      <div class="metrics">
+        <div class="metric"><strong id="mKey">C</strong><span>Tonalidad declarada</span></div>
+        <div class="metric"><strong id="mBpm">96</strong><span>Tempo</span></div>
+        <div class="metric"><strong id="mMeter">4/4</strong><span>Compás</span></div>
+        <div class="metric"><strong id="mCount">4</strong><span>Acordes detectados</span></div>
+      </div>
+      <div id="chords" class="chords"></div>
+      <div class="field"><label>Lectura armónica y grados</label><div id="degreeReadout" class="output">Introduce una progresión y pulsa «Analizar armonía».</div></div>
+      <div class="field" style="margin-top:12px"><label>Lectura del lirismo</label><div id="lyricReadout" class="output">Añade observaciones líricas para organizar el análisis en tema, voz narrativa, imágenes y arco emocional.</div></div>
+    </div>
+  </section>
+
+  <section id="compose" class="tabpage hidden">
+    <div class="panel">
+      <h2 class="section-title">Parámetros de composición original</h2>
+      <div class="grid">
+        <div class="field full"><label for="theme">Temática / historia que contará la canción</label><textarea id="theme" placeholder="Ej.: dos personas que se reencuentran después de muchos años, sin resolver lo que quedó pendiente."></textarea></div>
+        <div class="field"><label for="emotion">Tono emocional</label><select id="emotion"><option>Melancólico y contenido</option><option>Alegre y luminoso</option><option>Épico y esperanzador</option><option>Íntimo y nostálgico</option><option>Romántico y apasionado</option><option>Oscuro e introspectivo</option><option>Enérgico y desafiante</option><option>Sereno y contemplativo</option></select></div>
+        <div class="field"><label for="style">Estilo musical</label><select id="style"><option>Rock clásico 60s–70s</option><option>Balada rock setentera</option><option>Folk acústico</option><option>Rock progresivo</option><option>Pop / disco</option><option>Bolero clásico</option><option>Balada romántica 60s</option><option>Blues rock</option><option>Jazz lo-fi</option><option>Country folk</option><option>Personalizado / fusión</option></select></div>
+        <div class="field"><label for="voice">Registro vocal</label><select id="voice"><option>Masculina media, cálida y suave</option><option>Masculina medio-grave y madura</option><option>Masculina joven, ligera</option><option>Femenina suave e íntima</option><option>Femenina expresiva, sin gritos</option><option>Dueto hombre y mujer</option><option>Coral / voces armónicas</option><option>Instrumental, sin voz</option></select></div>
+        <div class="field"><label for="instruments">Instrumentación protagonista</label><input id="instruments" value="Piano, bajo eléctrico, batería y órgano Hammond"></div>
+        <div class="field"><label for="structure">Estructura</label><select id="structure"><option>Progresiva, sin coro repetitivo</option><option>Verso – estribillo – verso – estribillo</option><option>Narrativa continua, sin coro</option><option>Versos con puente instrumental</option><option>Forma libre con clímax final</option></select></div>
+        <div class="field"><label for="rhyme">Métrica y rima</label><select id="rhyme"><option>Frases cortas, métrica regular y rima natural</option><option>Octosílabos con rima asonante</option><option>Endecasílabos flexibles</option><option>Verso libre con cadencia cantable</option><option>Frases breves, rima consonante</option></select></div>
+        <div class="field"><label for="duration">Duración objetivo</label><select id="duration"><option>2:30–3:00</option><option selected>3:00–4:00</option><option>4:00–5:00</option><option>5:00–6:00</option></select></div>
+        <div class="field"><label for="language">Idioma</label><select id="language"><option>Español</option><option>Español latino neutro</option><option>Español chileno natural</option></select></div>
+        <div class="field full"><label for="avoid">Evitar / restricciones</label><input id="avoid" placeholder="Ej.: gritos, guitarra eléctrica, clichés, coros repetidos, sintetizadores modernos..."></div>
+      </div>
+      <div class="actions"><button class="btn" id="generate">Generar prompt y letra</button></div>
+    </div>
+    <div class="panel">
+      <h2 class="section-title">Prompt optimizado para Suno</h2>
+      <div id="promptOut" class="output">Completa los parámetros y pulsa «Generar prompt y letra».</div>
+      <div class="actions"><button class="btn secondary" data-copy="promptOut">Copiar prompt</button></div>
+    </div>
+    <div class="panel">
+      <h2 class="section-title">Letra original en español</h2>
+      <textarea id="lyricsOut" style="min-height:390px" placeholder="La letra generada aparecerá aquí. Puedes editarla antes de copiar o exportar."></textarea>
+      <div class="actions"><button class="btn secondary" data-copy="lyricsOut">Copiar letra</button><button class="btn secondary" id="regen">Recrear letra</button></div>
+      <div class="hint">La letra es un borrador original basado en los campos de composición. Revísala cantándola sobre la progresión: la métrica real depende de la melodía que Suno genere.</div>
+    </div>
+  </section>
+
+  <section id="export" class="tabpage hidden">
+    <div class="panel">
+      <h2 class="section-title">Exportar material de trabajo</h2>
+      <p style="color:var(--muted)">Descarga una ficha de texto con los datos del análisis, el prompt y la letra editable.</p>
+      <div class="actions"><button class="btn" id="downloadTxt">Descargar ficha completa (.txt)</button><button class="btn secondary" id="downloadPrompt">Descargar prompt (.txt)</button><button class="btn secondary" id="downloadLyrics">Descargar letra (.txt)</button></div>
+    </div>
+  </section>
+</main>
+<footer>Prototipo local: los datos permanecen en este navegador mientras la página está abierta. La reproducción armónica usa Web Audio API y requiere interacción del usuario para iniciar el audio.</footer>
+<script>
+const $=id=>document.getElementById(id);
+const tabs=[...document.querySelectorAll('.tab')];
+tabs.forEach(t=>t.addEventListener('click',()=>{tabs.forEach(x=>x.classList.toggle('active',x===t));document.querySelectorAll('.tabpage').forEach(p=>p.classList.toggle('hidden',p.id!==t.dataset.tab));}));
+function chords(){return $('progression').value.trim().split(/[\\s,;]+/).filter(Boolean)}
+const roots={'C':0,'C#':1,'Db':1,'D':2,'D#':3,'Eb':3,'E':4,'F':5,'F#':6,'Gb':6,'G':7,'G#':8,'Ab':8,'A':9,'A#':10,'Bb':10,'B':11};
+const names=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+function parseChord(sym){
+ const m=sym.match(/^([A-G](?:#|b)?)(.*)$/);if(!m||roots[m[1]]===undefined)return null;
+ let suf=m[2].toLowerCase(),ints=[0,4,7];
+ if(suf.startsWith('dim'))ints=[0,3,6];else if(suf.startsWith('aug')||suf.startsWith('+'))ints=[0,4,8];else if(suf.startsWith('m')&&!suf.startsWith('maj'))ints=[0,3,7];
+ if(suf.includes('maj7'))ints=[...ints,11];else if(suf.includes('m7')||suf==='7'&&suf.startsWith('m'))ints=[...ints,10];else if(suf.includes('7'))ints=[...ints,10];else if(suf.includes('6'))ints=[...ints,9];
+ if(suf.includes('sus2'))ints=[0,2,7];if(suf.includes('sus4'))ints=[0,5,7];
+ return {sym,root:roots[m[1]],intervals:[...new Set(ints)]};
+}
+function scaleInfo(key){let minor=key.endsWith('m'),root=roots[key.replace(/m$/,'')]??0;return {minor,root,steps:minor?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11],roman:minor?['i','ii°','III','iv','v','VI','VII']:['I','ii','iii','IV','V','vi','vii°']};}
+function degreesFor(ch,key){let s=scaleInfo(key);return ch.map(c=>{if(!c)return '?';let rel=(c.root-s.root+12)%12;let ix=s.steps.indexOf(rel);if(ix<0)return '♭/♯'+names[c.root];let expectedMinor=[3,6].includes(ix), actualMinor=c.intervals.includes(3);let deg=s.roman[ix];if(ix===1&&s.minor)return 'ii°';if(expectedMinor!==actualMinor && c.intervals.length>=3)deg+='*';return deg;});}
+function analyze(){
+ const cs=chords(), parsed=cs.map(parseChord), key=$('key').value;
+ $('mKey').textContent=key;$('mBpm').textContent=$('bpm').value;$('mMeter').textContent=$('meter').value;$('mCount').textContent=cs.length;
+ $('chords').innerHTML=cs.map((c,i)=>`<div class="chord"><b>${c}</b><small>${parsed[i]?'acorde reconocido':'revisar símbolo'}</small></div>`).join('');
+ let deg=$('degrees').value.trim();if(!deg)deg=degreesFor(parsed,key).join(' – ');
+ $('degreeReadout').textContent=`Referencia: ${$('song').value||'Sin título'} — ${$('artist').value||'Intérprete no indicado'}\\nTonalidad declarada: ${key}\\nProgresión: ${cs.join(' – ')}\\nGrados: ${deg}\\nTempo: ${$('bpm').value} BPM | Compás: ${$('meter').value} | Sensación: ${$('feel').value}\\n\\nNota: los grados son una lectura orientativa respecto de la tonalidad declarada. Los acordes con tensiones, inversiones, dominantes secundarios o intercambio modal pueden requerir análisis manual.`;
+ const notes=$('lyricNotes').value.trim();
+ $('lyricReadout').textContent=notes?`Observaciones aportadas:\\n${notes}\\n\\nGuía de lectura: identifica quién habla, a quién se dirige, el conflicto central, las imágenes dominantes y cómo cambia la emoción desde el inicio hasta el cierre. Esta ficha no reproduce ni reconstruye la letra de la referencia.`:'No se han añadido observaciones. Para un análisis lírico útil, describe con tus palabras el tema, la voz narrativa, las imágenes y la evolución emocional; no es necesario copiar la letra.';
+}
+$('analyze').onclick=analyze;
+let ctx=null,activeNodes=[];
+function stopAudio(){activeNodes.forEach(n=>{try{n.stop()}catch(e){}});activeNodes=[];}
+async function playChord(chord,when,duration){
+ const p=parseChord(chord);if(!p)return;
+ if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
+ if(ctx.state==='suspended')await ctx.resume();
+ p.intervals.forEach((it,i)=>{let osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='triangle';osc.frequency.value=220*Math.pow(2,(p.root+it-9)/12);gain.gain.setValueAtTime(0.0001,when);gain.gain.linearRampToValueAtTime(.12,when+.025);gain.gain.exponentialRampToValueAtTime(.0001,when+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start(when);osc.stop(when+duration+.03);activeNodes.push(osc);});
+}
+$('playAll').onclick=async()=>{stopAudio();if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')await ctx.resume();let now=ctx.currentTime+.08,beat=60/Math.max(30,Number($('bpm').value)||96),dur=beat*Number($('meter').value.split('/')[0]||4);chords().forEach((c,i)=>playChord(c,now+i*dur,dur*.88));};
+$('stop').onclick=stopAudio;
+function makeLyrics(){
+ const theme=$('theme').value.trim()||'un encuentro que cambia la manera de mirar el pasado';
+ const emotion=$('emotion').value.toLowerCase(),voice=$('voice').value,structure=$('structure').value,rhyme=$('rhyme').value;
+ const title=$('song').value.trim();
+ const noChorus=structure.includes('sin coro')||structure.includes('Narrativa');
+ const subject=theme.replace(/[.!?]+$/,'');
+ let lines=[
+`[Intro instrumental]`,
+`[Verso 1]`,
+`La tarde dejó su señal,`,
+`sobre los pasos de ayer;`,
+`quedó una pregunta en el umbral,`,
+`que nadie quiso responder.`,
+``,
+`[Verso 2]`,
+`${capitalize(subject)},`,
+`sin prometer explicación;`,
+`hay cosas que cambian de sitio,`,
+`pero no pierden su voz.`,
+``,
+`[Puente]`,
+`Y aunque la distancia`,
+`nos quiera separar,`,
+`hay una luz pequeña`,
+`que insiste en regresar.`,
+``,
+noChorus?'[Desarrollo instrumental]':'[Estribillo]',
+noChorus?`La historia sigue abierta,`:`No voy a borrar lo vivido,`,
+noChorus?`no busca un punto final;`:`ni a disfrazar lo que dolió;`,
+noChorus?`cada silencio despierta`:`camino con lo aprendido,`,
+noChorus?`lo que aún queda por andar.`:`con la verdad de mi voz.`,
+``,
+`[Verso 3]`,
+`Mañana tendrá otro color,`,
+`la calle será la de siempre;`,
+`pero algo habrá cambiado en mí,`,
+`después de mirar de frente.`,
+``,
+`[Cierre]`,
+`No todo termina al partir,`,
+`ni todo comienza al volver;`,
+`hay huellas que enseñan a vivir,`,
+`sin pedirnos volver a ser.`,
+``,
+`[Outro instrumental]`
+ ];
+ if(!noChorus){let start=lines.indexOf('[Estribillo]');lines.splice(start+5,0,'','[Estribillo final]','No voy a borrar lo vivido,','ni a disfrazar lo que dolió;','camino con lo aprendido,','con la verdad de mi voz.');}
+ return lines.join('\\n');
+}
+function capitalize(s){return s.charAt(0).toUpperCase()+s.slice(1)}
+function makePrompt(){
+ const cs=chords().join(' – ')||'progresión por definir',key=$('key').value,bpm=$('bpm').value,meter=$('meter').value;
+ const degrees=$('degrees').value.trim()||degreesFor(chords().map(parseChord),key).join(' – ');
+ const style=$('style').value,voice=$('voice').value,inst=$('instruments').value,feel=$('feel').value;
+ return `Original Spanish-language song. Style: ${style}. Emotional direction: ${$('emotion').value}.\\nTempo: ${bpm} BPM, time signature: ${meter}, feel: ${feel}.\\nKey: ${key}. Harmonic progression: ${cs} (${degrees}). Keep the harmony coherent and make the chord changes audible.\\nInstrumentation: ${inst}. Vocal register and delivery: ${voice}.\\nStructure: ${$('structure').value}. Target duration: ${$('duration').value}.\\nLyrics: original Spanish lyrics, ${$('rhyme').value.toLowerCase()}, natural phrasing, clear narrative development, no forced rhymes.\\nTheme: ${$('theme').value||'develop a coherent original theme'}.\\nAvoid: ${$('avoid').value||'clichés, awkward phrasing, unnecessary vocal shouting'}.\\nUse the reference only as a broad musical-analysis guide; create a distinct melody, arrangement and lyric. Do not imitate the reference recording or reproduce its lyrics.`;
+}
+$('generate').onclick=()=>{$('promptOut').textContent=makePrompt();$('lyricsOut').value=makeLyrics();};
+$('regen').onclick=()=>{$('lyricsOut').value=makeLyrics();};
+document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{let el=$(b.dataset.copy);let val=el.value??el.textContent;try{await navigator.clipboard.writeText(val);b.textContent='Copiado';setTimeout(()=>b.textContent=b.dataset.copy==='promptOut'?'Copiar prompt':'Copiar letra',1300)}catch(e){alert('No se pudo acceder al portapapeles. Selecciona y copia el texto manualmente.')}});
+function download(name,text){let blob=new Blob([text],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
+$('downloadPrompt').onclick=()=>download('prompt-suno.txt',$('promptOut').textContent);
+$('downloadLyrics').onclick=()=>download('letra-original.txt',$('lyricsOut').value);
+$('downloadTxt').onclick=()=>download('ficha-musicologia-composicion.txt',`MUSICOLOGÍA & COMPOSICIÓN IA\\n\\nREFERENCIA\\nTítulo: ${$('song').value}\\nIntérprete: ${$('artist').value}\\nTonalidad: ${$('key').value}\\nTempo: ${$('bpm').value} BPM\\nCompás: ${$('meter').value}\\nProgresión: ${chords().join(' – ')}\\nGrados: ${$('degrees').value}\\nObservaciones líricas: ${$('lyricNotes').value}\\n\\nPROMPT SUNO\\n${$('promptOut').textContent}\\n\\nLETRA\\n${$('lyricsOut').value}`);
+analyze();
+</script>
+</body></html>
